@@ -580,6 +580,39 @@ describe('saml 2.0', function () {
         assert.equal(attributeStatement.length, 0);
       });
 
+      it('should transform assertion by adding a custom attribute with complex type', function () {
+        const CUSTOM_ATTRIBUTE = `<saml:Attribute xmlns:x500="urn:oasis:names:tc:SAML:2.0:profiles:attribute:X500"
+                                     x500:Encoding="LDAP"
+                                     NameFormat="urn:oasis:names:tc:SAML:2.0:attrname-format:uri"
+                                     Name="urn:oid:2.5.4.42"
+                                     FriendlyName="givenName">
+                                       <saml:AttributeValue xsi:type="xsd:string">Foo</saml:AttributeValue>
+                                   </saml:Attribute>`;
+
+        const options = {
+          cert: fs.readFileSync(__dirname + '/test-auth0.pem'),
+          key: fs.readFileSync(__dirname + '/test-auth0.key'),
+          attributes: {
+            'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/role': ['admin','contributor']
+          },
+          transformAssertion: function(assertion) {
+            const attributes = assertion.getElementsByTagNameNS('urn:oasis:names:tc:SAML:2.0:assertion', 'AttributeStatement')[0];
+            attributes.appendChild(new xmldom.DOMParser().parseFromString(CUSTOM_ATTRIBUTE))
+          }
+        };
+
+        const signedAssertion = saml[createAssertion](options);
+        const attributes = utils.getAttributes(signedAssertion)
+        assert.equal(attributes.length, 2);
+
+        const transformedAttribute = attributes[1];
+        assert.equal(transformedAttribute.getAttribute('NameFormat'), 'urn:oasis:names:tc:SAML:2.0:attrname-format:uri');
+        assert.equal(transformedAttribute.getAttribute('Name'), 'urn:oid:2.5.4.42');
+        assert.equal(transformedAttribute.getAttribute('FriendlyName'), 'givenName');
+        assert.equal(transformedAttribute.childNodes.length, 1);
+        assert.equal(transformedAttribute.childNodes[0].textContent, 'Foo');
+      });
+
       describe('encryption', function () {
 
         it('should create a saml 2.0 signed and encrypted assertion', function (done) {

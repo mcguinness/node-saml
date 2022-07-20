@@ -310,6 +310,37 @@ describe('saml 1.1', function () {
         assert.equal('saml:Conditions', signature[0].previousSibling.nodeName);
       });
 
+      it('should transform assertion by adding a custom attribute with complex type', function () {
+        const CUSTOM_ATTRIBUTE = `<saml:Attribute 
+                                    AttributeNamespace="urn:mace:shibboleth:1.0:attributeNamespace:uri"
+                                    AttributeName="urn:mace:dir:attribute-def:givenName">
+                                      <saml:AttributeValue xsi:type="xsd:string">Foo</saml:AttributeValue>
+                                   </saml:Attribute>`;
+
+        const options = {
+          cert: fs.readFileSync(__dirname + '/test-auth0.pem'),
+          key: fs.readFileSync(__dirname + '/test-auth0.key'),
+          attributes: {
+            'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/role': ['admin','contributor']
+          },
+          transformAssertion: function(assertion) {
+            const attributes = assertion.getElementsByTagNameNS('urn:oasis:names:tc:SAML:1.0:assertion', 'AttributeStatement')[0];
+            attributes.appendChild(new xmldom.DOMParser().parseFromString(CUSTOM_ATTRIBUTE))
+          }
+        };
+
+        const signedAssertion = saml11[createAssertion](options);
+        const attributes = utils.getAttributes(signedAssertion)
+        assert.equal(attributes.length, 2);
+
+        const transformedAttribute = attributes[1];
+        assert.equal(transformedAttribute.getAttribute('AttributeNamespace'), 'urn:mace:shibboleth:1.0:attributeNamespace:uri');
+        assert.equal(transformedAttribute.getAttribute('AttributeName'), 'urn:mace:dir:attribute-def:givenName');
+        assert.equal(transformedAttribute.childNodes.length, 1);
+        assert.equal(transformedAttribute.childNodes[0].textContent, 'Foo');
+      });
+
+
       it('should test the whole thing', function () {
         var options = {
           cert: fs.readFileSync(__dirname + '/test-auth0.pem'),
